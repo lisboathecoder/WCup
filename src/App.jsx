@@ -92,7 +92,29 @@ function App() {
         setLoadingGames(false);
       }
     }
-    if (currentUser) fetchGames();
+
+    async function fetchPalpites() {
+      if (!currentUser) return;
+      try {
+        const res = await fetch(`/api/palpites?nome=${encodeURIComponent(currentUser)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.palpites) {
+            setAllUsersData(prev => ({
+              ...prev,
+              [currentUser]: data.palpites
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Erro ao carregar palpites do banco:", error);
+      }
+    }
+
+    if (currentUser) {
+      fetchGames();
+      fetchPalpites();
+    }
   }, [currentUser]);
 
   const handleLogin = (e) => {
