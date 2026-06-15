@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getGames } from './api';
+import { supabase } from './supabaseClient';
 
 // Mapeamento de bandeiras otimizado
 function getCountryCode(name) {
@@ -96,15 +97,22 @@ function App() {
     async function fetchPalpites() {
       if (!currentUser) return;
       try {
-        const res = await fetch(`/api/palpites?nome=${encodeURIComponent(currentUser)}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.palpites) {
-            setAllUsersData(prev => ({
-              ...prev,
-              [currentUser]: data.palpites
-            }));
-          }
+        const { data, error } = await supabase
+          .from('usuario_palpites')
+          .select('palpites')
+          .eq('nome', currentUser.toLowerCase().trim())
+          .single();
+
+        if (error && error.code !== 'PGRST116') {
+          console.error("Erro ao carregar palpites do banco:", error);
+          return;
+        }
+
+        if (data && data.palpites) {
+          setAllUsersData(prev => ({
+            ...prev,
+            [currentUser]: data.palpites
+          }));
         }
       } catch (error) {
         console.error("Erro ao carregar palpites do banco:", error);
@@ -179,22 +187,24 @@ function App() {
     
     setIsSaving(true);
     try {
-      const res = await fetch('/api/palpites', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nome: currentUser,
-          palpites: allUsersData[currentUser],
-          pontos: calcularPontos()
-        })
-      });
-      if (res.ok) {
+      const { error } = await supabase
+        .from('usuario_palpites')
+        .upsert({ 
+          nome: currentUser.toLowerCase().trim(), 
+          palpites: allUsersData[currentUser], 
+          pontos: calcularPontos(),
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'nome' });
+
+      if (!error) {
         alert("✅ Palpites oficiais sincronizados com sucesso no Banco de Dados!");
       } else {
-        alert("Modo Offline ativado: Palpites foram salvos localmente na sua máquina com segurança!");
+        console.error(error);
+        alert("Erro ao salvar no Supabase. Palpites salvos localmente.");
       }
     } catch (e) {
-      alert("Modo Offline ativado: Palpites foram salvos localmente na sua máquina com segurança!");
+      console.error(e);
+      alert("Erro ao salvar no Supabase. Palpites salvos localmente.");
     } finally {
       setIsSaving(false);
     }
